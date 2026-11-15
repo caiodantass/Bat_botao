@@ -1,6 +1,7 @@
 #include "bat_button.h"
 
 #include <stdbool.h>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -10,7 +11,57 @@
 #include "mqtt_app.h"
 
 static const char *TAG = "BAT_BUTTON_NODE";
-static bool s_bat_signal_state;
+static bool s_bat_signal_on;
+static portMUX_TYPE s_state_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static bool payload_is(const char *data, int len, const char *literal)
+{
+    size_t n = strlen(literal);
+    if (len < (int)n || memcmp(data, literal, n) != 0) {
+        return false;
+    }
+    for (int i = (int)n; i < len; i++) {
+        char c = data[i];
+        if (c != '\0' && c != '\r' && c != '\n' && c != ' ') {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void signal_set(bool on)
+{
+    taskENTER_CRITICAL(&s_state_mux);
+    bool changed = s_bat_signal_on != on;
+    s_bat_signal_on = on;
+    taskEXIT_CRITICAL(&s_state_mux);
+
+    if (changed) {
+        ESP_LOGI(TAG, "Estado do sinal atualizado pelo broker: %s", on ? "ON" : "OFF");
+    }
+}
+
+static bool signal_toggle(void)
+{
+    taskENTER_CRITICAL(&s_state_mux);
+    s_bat_signal_on = !s_bat_signal_on;
+    bool on = s_bat_signal_on;
+    taskEXIT_CRITICAL(&s_state_mux);
+    return on;
+}
+
+static void on_signal_message(const char *topic, int topic_len, const char *data, int data_len)
+{
+    if (topic_len != (int)strlen(GOTHAM_TOPIC_SIGNAL) ||
+        memcmp(topic, GOTHAM_TOPIC_SIGNAL, (size_t)topic_len) != 0) {
+        return;
+    }
+    if (payload_is(data, data_len, GOTHAM_MSG_SIGNAL_ON)) {
+        signal_set(true);
+    } else if (payload_is(data, data_len, GOTHAM_MSG_SIGNAL_OFF)) {
+        signal_set(false);
+    }
+}
 
 static void bat_button_task(void *pvParameters)
 {
@@ -23,8 +74,8 @@ static void bat_button_task(void *pvParameters)
         if (current_state == 0 && last_state == 1) {
             vTaskDelay(pdMS_TO_TICKS(50));
             if (gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO) == 0) {
-                s_bat_signal_state = !s_bat_signal_state;
-                const char *payload = s_bat_signal_state ? GOTHAM_MSG_SIGNAL_ON : GOTHAM_MSG_SIGNAL_OFF;
+                bool next_on = signal_toggle();
+                const char *payload = next_on ? GOTHAM_MSG_SIGNAL_ON : GOTHAM_MSG_SIGNAL_OFF;
 
                 mqtt_app_publish(GOTHAM_TOPIC_SIGNAL, payload);
                 ESP_LOGI(TAG, "[ALERTA] Comissario Gordon acionou o Bat-Button! Publicado: %s", payload);
@@ -53,5 +104,6 @@ void bat_button_init(void)
 
 void bat_button_start(void)
 {
+    mqtt_app_subscribe(GOTHAM_TOPIC_SIGNAL, 1, on_signal_message);
     xTaskCreate(bat_button_task, "bat_button_task", 4096, NULL, 5, NULL);
 }
