@@ -11,7 +11,7 @@ typedef void (*mqtt_app_message_cb_t)(const char *topic, int topic_len,
 
 void mqtt_app_start(void);
 bool mqtt_app_is_connected(void);
-int mqtt_app_publish(const char *topic, const char *payload);
+int mqtt_app_publish(const char *topic, const char *payload, bool retain);
 void mqtt_app_subscribe(const char *topic, int qos, mqtt_app_message_cb_t cb);
 
 #ifdef __cplusplus

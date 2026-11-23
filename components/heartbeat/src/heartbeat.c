@@ -28,9 +28,10 @@ static void bat_heartbeat_task(void *pvParameters)
                  "{\"device\": \"%s\", \"status\": \"ONLINE\", \"uptime_s\": %d}",
                  GOTHAM_DEVICE_ID, uptime);
 
-        if (mqtt_app_publish(GOTHAM_TOPIC_STATUS, payload) < 0) {
+        if (mqtt_app_publish(GOTHAM_TOPIC_STATUS, payload, false) < 0) {
             continue;
         }
+        mqtt_app_publish(GOTHAM_TOPIC_AVAILABILITY, GOTHAM_MSG_ONLINE, true);
         ESP_LOGI(TAG, "[HEARTBEAT] Status enviado para Batcaverna: %s", payload);
     }
 }

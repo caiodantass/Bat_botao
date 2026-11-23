@@ -77,7 +77,10 @@ static void bat_button_task(void *pvParameters)
                 bool next_on = signal_toggle();
                 const char *payload = next_on ? GOTHAM_MSG_SIGNAL_ON : GOTHAM_MSG_SIGNAL_OFF;
 
-                mqtt_app_publish(GOTHAM_TOPIC_SIGNAL, payload);
+                mqtt_app_publish(GOTHAM_TOPIC_SIGNAL, payload, true);
+                if (next_on) {
+                    mqtt_app_publish(GOTHAM_TOPIC_ORIGEM, GOTHAM_MSG_ORIGEM_ON, false);
+                }
                 ESP_LOGI(TAG, "[ALERTA] Comissario Gordon acionou o Bat-Button! Publicado: %s", payload);
 
                 while (gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO) == 0) {

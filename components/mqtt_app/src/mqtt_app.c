@@ -34,6 +34,7 @@ static void mqtt_event_handler(void *handler_args, esp_event_base_t base,
     case MQTT_EVENT_CONNECTED:
         s_connected = true;
         ESP_LOGI(TAG, "Conectado ao Broker MQTT com sucesso!");
+        esp_mqtt_client_publish(s_client, GOTHAM_TOPIC_AVAILABILITY, GOTHAM_MSG_ONLINE, 0, 1, 1);
         mqtt_subscribe_watched();
         break;
     case MQTT_EVENT_DISCONNECTED:
@@ -64,6 +65,10 @@ void mqtt_app_start(void)
 {
     const esp_mqtt_client_config_t mqtt_cfg = {
         .broker.address.uri = BAT_MQTT_BROKER_URI,
+        .session.last_will.topic = GOTHAM_TOPIC_AVAILABILITY,
+        .session.last_will.msg = GOTHAM_MSG_OFFLINE,
+        .session.last_will.qos = 1,
+        .session.last_will.retain = 1,
     };
 
     s_client = esp_mqtt_client_init(&mqtt_cfg);
@@ -81,12 +86,12 @@ bool mqtt_app_is_connected(void)
     return s_connected && s_client != NULL;
 }
 
-int mqtt_app_publish(const char *topic, const char *payload)
+int mqtt_app_publish(const char *topic, const char *payload, bool retain)
 {
     if (s_client == NULL) {
         return -1;
     }
-    return esp_mqtt_client_publish(s_client, topic, payload, 0, 1, 0);
+    return esp_mqtt_client_publish(s_client, topic, payload, 0, 1, retain ? 1 : 0);
 }
 
 void mqtt_app_subscribe(const char *topic, int qos, mqtt_app_message_cb_t cb)
