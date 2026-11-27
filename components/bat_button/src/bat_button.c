@@ -50,16 +50,14 @@ static bool signal_toggle(void)
     return on;
 }
 
-static void on_signal_message(const char *topic, int topic_len, const char *data, int data_len)
+void bat_button_on_signal(const char *data, int len)
 {
-    if (topic_len != (int)strlen(GOTHAM_TOPIC_SIGNAL) ||
-        memcmp(topic, GOTHAM_TOPIC_SIGNAL, (size_t)topic_len) != 0) {
-        return;
-    }
-    if (payload_is(data, data_len, GOTHAM_MSG_SIGNAL_ON)) {
+    if (payload_is(data, len, GOTHAM_MSG_SIGNAL_ON)) {
         signal_set(true);
-    } else if (payload_is(data, data_len, GOTHAM_MSG_SIGNAL_OFF)) {
+    } else if (payload_is(data, len, GOTHAM_MSG_SIGNAL_OFF)) {
         signal_set(false);
+    } else {
+        ESP_LOGW(TAG, "Payload desconhecido em %s", GOTHAM_TOPIC_SIGNAL);
     }
 }
 
@@ -69,21 +67,24 @@ static void bat_button_task(void *pvParameters)
     int last_state = 1;
 
     while (1) {
-        int current_state = gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO);
+        int current_state = gpio_get_level((gpio_num_t)CONFIG_BAT_BUTTON_GPIO);
 
         if (current_state == 0 && last_state == 1) {
             vTaskDelay(pdMS_TO_TICKS(50));
-            if (gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO) == 0) {
+            if (gpio_get_level((gpio_num_t)CONFIG_BAT_BUTTON_GPIO) == 0) {
                 bool next_on = signal_toggle();
                 const char *payload = next_on ? GOTHAM_MSG_SIGNAL_ON : GOTHAM_MSG_SIGNAL_OFF;
 
-                mqtt_app_publish(GOTHAM_TOPIC_SIGNAL, payload, true);
-                if (next_on) {
-                    mqtt_app_publish(GOTHAM_TOPIC_ORIGEM, GOTHAM_MSG_ORIGEM_ON, false);
+                if (mqtt_app_publish(GOTHAM_TOPIC_SIGNAL, payload, true) < 0) {
+                    ESP_LOGW(TAG, "MQTT desconectado, nao publicou %s", payload);
+                } else {
+                    if (next_on) {
+                        mqtt_app_publish(GOTHAM_TOPIC_ORIGEM, GOTHAM_MSG_ORIGEM_ON, false);
+                    }
+                    ESP_LOGI(TAG, "[ALERTA] Comissario Gordon acionou o Bat-Button! Publicado: %s", payload);
                 }
-                ESP_LOGI(TAG, "[ALERTA] Comissario Gordon acionou o Bat-Button! Publicado: %s", payload);
 
-                while (gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO) == 0) {
+                while (gpio_get_level((gpio_num_t)CONFIG_BAT_BUTTON_GPIO) == 0) {
                     vTaskDelay(pdMS_TO_TICKS(10));
                 }
             }
@@ -96,7 +97,7 @@ static void bat_button_task(void *pvParameters)
 void bat_button_init(void)
 {
     gpio_config_t io_conf = {
-        .pin_bit_mask = (1ULL << BAT_BUTTON_GPIO),
+        .pin_bit_mask = (1ULL << CONFIG_BAT_BUTTON_GPIO),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -107,6 +108,5 @@ void bat_button_init(void)
 
 void bat_button_start(void)
 {
-    mqtt_app_subscribe(GOTHAM_TOPIC_SIGNAL, 1, on_signal_message);
     xTaskCreate(bat_button_task, "bat_button_task", 4096, NULL, 5, NULL);
 }

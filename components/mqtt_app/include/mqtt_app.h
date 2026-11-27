@@ -6,13 +6,11 @@
 extern "C" {
 #endif
 
-typedef void (*mqtt_app_message_cb_t)(const char *topic, int topic_len,
-                                      const char *data, int data_len);
+typedef void (*mqtt_app_data_cb_t)(const char *data, int len);
 
-void mqtt_app_start(void);
+void mqtt_app_start(mqtt_app_data_cb_t on_data);
 bool mqtt_app_is_connected(void);
 int mqtt_app_publish(const char *topic, const char *payload, bool retain);
-void mqtt_app_subscribe(const char *topic, int qos, mqtt_app_message_cb_t cb);
 
 #ifdef __cplusplus
 }
