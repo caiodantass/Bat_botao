@@ -1,6 +1,7 @@
 #include "bat_button.h"
 
 #include <stdbool.h>
+#include <string.h>
 
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -10,7 +11,55 @@
 #include "mqtt_app.h"
 
 static const char *TAG = "BAT_BUTTON_NODE";
-static bool s_bat_signal_state;
+static bool s_bat_signal_on;
+static portMUX_TYPE s_state_mux = portMUX_INITIALIZER_UNLOCKED;
+
+static bool payload_is(const char *data, int len, const char *literal)
+{
+    size_t n = strlen(literal);
+    if (len < (int)n || memcmp(data, literal, n) != 0) {
+        return false;
+    }
+    for (int i = (int)n; i < len; i++) {
+        char c = data[i];
+        if (c != '\0' && c != '\r' && c != '\n' && c != ' ') {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void signal_set(bool on)
+{
+    taskENTER_CRITICAL(&s_state_mux);
+    bool changed = s_bat_signal_on != on;
+    s_bat_signal_on = on;
+    taskEXIT_CRITICAL(&s_state_mux);
+
+    if (changed) {
+        ESP_LOGI(TAG, "Estado do sinal atualizado pelo broker: %s", on ? "ON" : "OFF");
+    }
+}
+
+static bool signal_toggle(void)
+{
+    taskENTER_CRITICAL(&s_state_mux);
+    s_bat_signal_on = !s_bat_signal_on;
+    bool on = s_bat_signal_on;
+    taskEXIT_CRITICAL(&s_state_mux);
+    return on;
+}
+
+void bat_button_on_signal(const char *data, int len)
+{
+    if (payload_is(data, len, GOTHAM_MSG_SIGNAL_ON)) {
+        signal_set(true);
+    } else if (payload_is(data, len, GOTHAM_MSG_SIGNAL_OFF)) {
+        signal_set(false);
+    } else {
+        ESP_LOGW(TAG, "Payload desconhecido em %s", GOTHAM_TOPIC_SIGNAL);
+    }
+}
 
 static void bat_button_task(void *pvParameters)
 {
@@ -18,18 +67,24 @@ static void bat_button_task(void *pvParameters)
     int last_state = 1;
 
     while (1) {
-        int current_state = gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO);
+        int current_state = gpio_get_level((gpio_num_t)CONFIG_BAT_BUTTON_GPIO);
 
         if (current_state == 0 && last_state == 1) {
             vTaskDelay(pdMS_TO_TICKS(50));
-            if (gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO) == 0) {
-                s_bat_signal_state = !s_bat_signal_state;
-                const char *payload = s_bat_signal_state ? GOTHAM_MSG_SIGNAL_ON : GOTHAM_MSG_SIGNAL_OFF;
+            if (gpio_get_level((gpio_num_t)CONFIG_BAT_BUTTON_GPIO) == 0) {
+                bool next_on = signal_toggle();
+                const char *payload = next_on ? GOTHAM_MSG_SIGNAL_ON : GOTHAM_MSG_SIGNAL_OFF;
 
-                mqtt_app_publish(GOTHAM_TOPIC_SIGNAL, payload);
-                ESP_LOGI(TAG, "[ALERTA] Comissario Gordon acionou o Bat-Button! Publicado: %s", payload);
+                if (mqtt_app_publish(GOTHAM_TOPIC_SIGNAL, payload, true) < 0) {
+                    ESP_LOGW(TAG, "MQTT desconectado, nao publicou %s", payload);
+                } else {
+                    if (next_on) {
+                        mqtt_app_publish(GOTHAM_TOPIC_ORIGEM, GOTHAM_MSG_ORIGEM_ON, false);
+                    }
+                    ESP_LOGI(TAG, "[ALERTA] Comissario Gordon acionou o Bat-Button! Publicado: %s", payload);
+                }
 
-                while (gpio_get_level((gpio_num_t)BAT_BUTTON_GPIO) == 0) {
+                while (gpio_get_level((gpio_num_t)CONFIG_BAT_BUTTON_GPIO) == 0) {
                     vTaskDelay(pdMS_TO_TICKS(10));
                 }
             }
@@ -42,7 +97,7 @@ static void bat_button_task(void *pvParameters)
 void bat_button_init(void)
 {
     gpio_config_t io_conf = {
-        .pin_bit_mask = (1ULL << BAT_BUTTON_GPIO),
+        .pin_bit_mask = (1ULL << CONFIG_BAT_BUTTON_GPIO),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,

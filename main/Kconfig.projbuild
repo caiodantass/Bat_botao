@@ -1,0 +1,30 @@
+menu "Bat-Button Configuration"
+
+    config BAT_WIFI_SSID
+        string "WiFi SSID"
+        default ""
+        help
+            SSID of the lab Wi-Fi network (STA mode).
+            Required after git clone — set via SDK Configuration Editor (Menuconfig).
+
+    config BAT_WIFI_PASSWORD
+        string "WiFi password"
+        default ""
+        help
+            Password of the lab Wi-Fi network. Prefer setting this in a local
+            sdkconfig (gitignored), not in sdkconfig.defaults.
+
+    config BAT_MQTT_BROKER_URI
+        string "MQTT broker URI"
+        default "mqtt://192.168.1.107:1883"
+        help
+            Mosquitto broker used by the Gotham Bat-Button contract.
+
+    config BAT_BUTTON_GPIO
+        int "Button GPIO number"
+        range 0 48
+        default 4
+        help
+            GPIO of the Bat-Button (active low, internal pull-up). Other side to GND.
+
+endmenu

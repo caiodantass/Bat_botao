@@ -7,14 +7,18 @@
 #include "nvs_flash.h"
 #include "wifi_sta.h"
 
-static const char *TAG = "BAT_BUTTON_NODE";
+static const char *TAG = "bat_button";
 
 void app_main(void)
 {
-    ESP_LOGI(TAG, "Bat-Button Node A | ESP32-S3 | BUTTON GPIO=%d | broker=%s | SSID=%s",
-             BAT_BUTTON_GPIO, BAT_MQTT_BROKER_URI, BAT_WIFI_SSID);
+    ESP_LOGI(TAG, "Bat-Button Node A | target=esp32s3 | BUTTON GPIO=%d | broker=%s",
+             CONFIG_BAT_BUTTON_GPIO, CONFIG_BAT_MQTT_BROKER_URI);
+    if (CONFIG_BAT_WIFI_SSID[0] == '\0') {
+        ESP_LOGE(TAG, "Wi-Fi SSID vazio! Rode: idf.py menuconfig -> Bat-Button Configuration");
+    } else {
+        ESP_LOGI(TAG, "Wi-Fi SSID: %s", CONFIG_BAT_WIFI_SSID);
+    }
 
-    ESP_LOGI(TAG, "Inicializando NVS...");
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -22,15 +26,9 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(ret);
 
-    ESP_LOGI(TAG, "Conectando ao Wi-Fi...");
-    wifi_sta_start();
-
-    ESP_LOGI(TAG, "Inicializando Botao Fisico...");
     bat_button_init();
-
-    ESP_LOGI(TAG, "Iniciando cliente MQTT...");
-    mqtt_app_start();
-
+    wifi_sta_start();
+    mqtt_app_start(bat_button_on_signal);
     bat_button_start();
     heartbeat_start();
 }

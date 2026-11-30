@@ -11,31 +11,32 @@
 
 static const char *TAG = "heartbeat";
 
-static void bat_heartbeat_task(void *pvParameters)
+static void heartbeat_task(void *arg)
 {
-    (void)pvParameters;
-    char payload[100];
+    (void)arg;
+    char payload[96];
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(GOTHAM_HEARTBEAT_MS));
-
         if (!mqtt_app_is_connected()) {
             continue;
         }
 
-        const int uptime = (int)(esp_timer_get_time() / 1000000);
+        const int64_t uptime_s = esp_timer_get_time() / 1000000LL;
         snprintf(payload, sizeof(payload),
-                 "{\"device\": \"%s\", \"status\": \"ONLINE\", \"uptime_s\": %d}",
-                 GOTHAM_DEVICE_ID, uptime);
+                 "{\"device\": \"%s\", \"status\": \"ONLINE\", \"uptime_s\": %lld}",
+                 GOTHAM_DEVICE_ID, (long long)uptime_s);
 
-        if (mqtt_app_publish(GOTHAM_TOPIC_STATUS, payload) < 0) {
-            continue;
+        if (mqtt_app_publish(GOTHAM_TOPIC_STATUS, payload, false) < 0) {
+            ESP_LOGW(TAG, "Heartbeat publish failed");
+        } else {
+            mqtt_app_publish(GOTHAM_TOPIC_AVAILABILITY, GOTHAM_MSG_ONLINE, true);
+            ESP_LOGI(TAG, "Heartbeat %s", payload);
         }
-        ESP_LOGI(TAG, "[HEARTBEAT] Status enviado para Batcaverna: %s", payload);
     }
 }
 
 void heartbeat_start(void)
 {
-    xTaskCreate(bat_heartbeat_task, "bat_heartbeat_task", 4096, NULL, 5, NULL);
+    xTaskCreate(heartbeat_task, "heartbeat", 3072, NULL, 5, NULL);
 }
