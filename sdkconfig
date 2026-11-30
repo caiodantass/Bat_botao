@@ -511,6 +511,15 @@ CONFIG_PARTITION_TABLE_MD5=y
 # end of Partition Table
 
 #
+# Bat-Button Configuration
+#
+CONFIG_BAT_WIFI_SSID="MERCUSYS_7E02"
+CONFIG_BAT_WIFI_PASSWORD="70960594"
+CONFIG_BAT_MQTT_BROKER_URI="mqtt://192.168.1.103:1883"
+CONFIG_BAT_BUTTON_GPIO=4
+# end of Bat-Button Configuration
+
+#
 # Compiler options
 #
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=y
@@ -1884,7 +1893,7 @@ CONFIG_WIFI_PROV_STA_ALL_CHANNEL_SCAN=y
 # end of Wi-Fi Provisioning Manager
 # end of Component config
 
-# CONFIG_IDF_EXPERIMENTAL_FEATURES is not set
+CONFIG_IDF_EXPERIMENTAL_FEATURES=y
 
 # Deprecated options for backward compatibility
 # CONFIG_APP_BUILD_TYPE_ELF_RAM is not set
